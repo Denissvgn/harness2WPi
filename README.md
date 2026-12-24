@@ -3,6 +3,12 @@
   Recursive Agent Harnessing for an Open World
 </h3>
 
+> [!NOTE]
+> **This repository is a fork** of
+> [google-research/harness2](https://github.com/google-research/harness2), the
+> original Harness² project by Google. It contains changes that are not in the
+> original and is not maintained by Google.
+
 <p align="center">
   <a href="https://arxiv.org/pdf/2610.14224"><img src="https://img.shields.io/badge/Paper-arXiv-EA4335?logo=arxiv&logoColor=white" alt="Paper"></a>
   <a href="https://harness2.github.io"><img src="https://img.shields.io/badge/Website-harness2.github.io-4285F4?logo=googlechrome&logoColor=white" alt="Website"></a>
