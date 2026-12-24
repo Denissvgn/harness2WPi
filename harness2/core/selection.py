@@ -34,6 +34,7 @@ _CHOICE = re.compile(r"```choice\s*\n?\s*([A-Za-z0-9_-]+)\s*\n?\s*```", re.S)
 _WHY = re.compile(r"<why>(.*?)</why>", re.S)
 _EXP = re.compile(r"<experience>(.*?)</experience>", re.S)
 _EDITS = re.compile(r"<edits>(.*?)</edits>", re.S)
+_COMPONENT = re.compile(r"^[^\w\n]*component[^\w\n]*:\s*(.+)$", re.M | re.I)
 
 _T = TypeVar("_T")
 
@@ -426,6 +427,7 @@ def reflect_adoption(
             for label, rollout in candidates.items()
             if not label.startswith("base")
         ],
+        pool_base=adapter.base_harness(),
         decisions=decisions,
     )
     shutil.copytree(adapter.base_harness(), root / "base_harness")
@@ -449,6 +451,22 @@ def reflect_adoption(
     sel.experience = experience
     _persist(sel, Path(work_dir) / "selection" / f"{sel.mode}{sel.k}", str(chosen.run_dir))
     return experience
+
+
+def _edit_rows(text: str) -> str:
+    """The rows of every <edits> block in a reply.
+
+    The text holds all messages of a session, so an answer given twice appears twice. A later
+    block therefore counts only if it describes a component that no earlier block did.
+    """
+    kept: list[str] = []
+    seen: set[str] = set()
+    for block in map(str.strip, _EDITS.findall(text)):
+        components = {name.strip() for name in _COMPONENT.findall(block)}
+        if block and (not kept or components - seen):
+            kept.append(block)
+            seen |= components
+    return "\n\n".join(kept)
 
 
 def _distil(
@@ -484,22 +502,27 @@ def _distil(
         sel.usd += exc.cost_usd
         return {}
     sel.usd += reply.cost_usd
-    edits = _EDITS.search(reply.text)
+    edits = _edit_rows(reply.text)
     if edits:
-        (root / "edits.md").write_text(edits.group(1).strip() + "\n", encoding="utf-8")
+        (root / "edits.md").write_text(edits + "\n", encoding="utf-8")
     m = _EXP.search(reply.text)
     if not m:
         return {}
     out: dict = {}
+    field = ""
     for line in m.group(1).strip().splitlines():
-        if ":" in line:
-            key, _, val = line.partition(":")
-            key = key.strip().lower()
-            if key in ("cue", "lesson", "evidence", "confidence"):
-                out[key] = val.strip()
+        key, colon, val = line.partition(":")
+        key = key.strip().lower()
+        if colon and key in ("cue", "lesson", "evidence", "confidence"):
+            field = key
+            out[field] = val.strip()
+        elif field == "cue":  # INDEX.md shows the cue on one line
+            out[field] = f"{out[field]} {line.strip()}".strip()
+        elif field:
+            out[field] = f"{out[field]}\n{line.rstrip()}".strip()
     if not all(out.get(key) for key in ("cue", "lesson", "evidence")):
         return {}
     if edits:
-        out["edits"] = edits.group(1).strip()
+        out["edits"] = edits
     context.assert_tree_has_no_grader_verdicts({"EXPERIENCE.md": json.dumps(out)})
     return out

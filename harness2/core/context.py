@@ -111,12 +111,14 @@ def build(
     harness_dir: Path | None = None,
     library_dir: Path | None = None,
     pool: Sequence[tuple[str, Path, RunView | None]] = (),
+    pool_base: Path | None = None,
     decisions: Mapping[str, str] | None = None,
     obs_trunc: int | None = None,
 ) -> ContextTree:
     """Write the evidence tree; return what landed, so the mission describes only that.
 
     `obs_trunc` applies per observation, but a trajectory as a whole is written in full.
+    Each pool diff is made against `pool_base`, or without one against `harness_dir`.
     Runs inside `recursion._run_stage`'s failure domain, so an adapter bug raised here is
     recorded as a stage error; only the trajectory and deliverable readers are caught,
     because their failure is itself evidence.
@@ -155,7 +157,7 @@ def build(
         assert_no_leak_paths(harness_dir, adapter.spec.leak_globs)
         n_h = _copy_tree(Path(harness_dir), dest / "harness")
 
-    got_p = _write_pool(dest, pool, adapter, trunc, names_only)
+    got_p = _write_pool(dest, pool, adapter, trunc, names_only, pool_base)
 
     lib = False
     if library_dir and Path(library_dir).is_dir() and any(Path(library_dir).iterdir()):
@@ -293,8 +295,11 @@ def _write_pool(
     adapter,
     trunc: int,
     names_only: bool,
+    pool_base: Path | None = None,
 ) -> list[str]:
     """Write each pool candidate's harness and rollout; return the labels written."""
+    reference_dir = dest / "harness" if pool_base is None else pool_base
+    reference_name = "current" if pool_base is None else "base_harness"
     got: list[str] = []
     for label, cand_dir, roll in pool:
         d = dest / "pool" / label
@@ -303,7 +308,7 @@ def _write_pool(
             assert_no_leak_paths(cand_dir, adapter.spec.leak_globs)
             _copy_tree(Path(cand_dir), d / "harness")
             surface = adapter.substrate.surface()
-            reference = harness_tree.read_tree(surface, dest / "harness")
+            reference = harness_tree.read_tree(surface, reference_dir)
             candidate = harness_tree.read_tree(surface, cand_dir)
             diff = "".join(
                 line
@@ -311,7 +316,7 @@ def _write_pool(
                 for line in difflib.unified_diff(
                     reference.get(name, "").splitlines(keepends=True),
                     candidate.get(name, "").splitlines(keepends=True),
-                    fromfile=f"current/{name}",
+                    fromfile=f"{reference_name}/{name}",
                     tofile=f"{label}/{name}",
                 )
             )
