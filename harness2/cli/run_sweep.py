@@ -104,6 +104,8 @@ def _print_stream(adapter, args, modes) -> int:
         f"{C.summary_namespace(adapter, args.k, seed=args.seed)}"
     )
     print(f"#   library root:    {C.library_root_for(adapter, args.k, seed=args.seed)}")
+    if (level := config.library_evidence()) != "off":
+        print(f"#   library evidence: {level}")
     print(f"#   domains parallel: {args.workers}")
     for i, (domain, task) in enumerate(stream, 1):
         print(f"{i:>4}  {domain:<40} {task}")
@@ -156,6 +158,8 @@ def _main(args: argparse.Namespace) -> int:
         f"sweep {summary_ns}: {lanes} domain(s) in parallel, tasks within a domain in stream order",
         flush=True,
     )
+    if (level := config.library_evidence()) != "off":
+        print(f"library evidence: {level}", flush=True)
     rep = schedule.run_sweep(
         args.k,
         adapter=adapter,
@@ -223,10 +227,20 @@ def _check_identity(adapter, args, namespace_dir: Path) -> None:
         "domains": sorted(_csv(args.only_domains)),
         "seed": args.seed,
     }
+    # `off` and `record` show the models the same, so they share an identity with older runs.
+    if (level := config.library_evidence()) in ("flag", "guide"):
+        identity["library_evidence"] = level
     namespace_dir.mkdir(parents=True, exist_ok=True)
     path = namespace_dir / "config.json"
     if path.is_file():
-        if json.loads(path.read_text()) != json.loads(json.dumps(identity)):
+        saved = json.loads(path.read_text())
+        before = saved.get("library_evidence", "off")
+        if before != identity.get("library_evidence", "off"):
+            raise ValueError(
+                f"This run directory was started with HARNESS2_LIBRARY_EVIDENCE={before}, not "
+                f"{level}. Use that level, or choose a new HARNESS2_RUNS_DIR."
+            )
+        if saved != json.loads(json.dumps(identity)):
             raise ValueError(
                 "This run directory belongs to different models or tasks. "
                 "Choose a new HARNESS2_RUNS_DIR for a new experiment."

@@ -16,10 +16,12 @@
 
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from harness2.core import schedule
+from harness2.core import schedule, selection
 from harness2.demo import DemoAdapter, DemoProposer
 
 SCRIPT = "scripts/summarize.py"
@@ -95,6 +97,28 @@ class ReflectionTests(unittest.TestCase):
                 self.assertIn(f"component: {SCRIPT}\n", path.read_text())
                 self.assertIn(row, path.read_text())
 
+    def test_two_blocks_may_describe_two_edits_of_one_file(self):
+        row = f"component: {SCRIPT}\ncandidates: dom1\nverdict: hurt"
+        self.run_stream(("</edits>", f"</edits>\n\n<edits>\n{row}\n</edits>"))
+        self.assertIn("verdict: helped", self.entry.read_text())
+        self.assertIn(row, self.entry.read_text())
+
+    def test_rows_after_the_lesson_count_if_they_are_new(self):
+        late = "component: guardrails.md\ncandidates: dom1\nverdict: hurt"
+        self.run_stream(("</experience>", f"</experience>\n\n<edits>\n{late}\n</edits>"))
+        self.assertIn(late, self.entry.read_text())
+
+    def test_a_redraft_is_not_kept_beside_the_first_version(self):
+        rows = [
+            f"component: {x}\ncandidates: inv1\nverdict: helped" for x in (SCRIPT, "guardrails.md")
+        ]
+        draft, final = "\n".join(rows), "\n".join(rows).replace("helped", "hurt")
+        self.run_stream(
+            ("<edits>", f"<edits>\n{draft}\n</edits>\n<edits>\n{final}\n</edits>\n<edits>")
+        )
+        self.assertIn(draft, self.entry.read_text())
+        self.assertNotIn("verdict: hurt", self.entry.read_text())
+
     def test_an_answer_given_twice_is_stored_once(self):
         again = f"<edits>\ncomponent: {SCRIPT}\nverdict: hurt\n</edits>"
         self.run_stream(("</experience>", f"</experience>\n\n{again}"))
@@ -120,6 +144,78 @@ class ReflectionTests(unittest.TestCase):
         shutil.rmtree(self.root / "library")
         self.assertEqual(self.run_stream(), [])
         self.assertEqual(self.entry.read_text(), entry)
+
+    def test_an_example_of_the_format_does_not_hide_the_answer(self):
+        """The text of a session starts with whatever the model said before it answered."""
+        plan = "I will answer with <edits>...</edits> and <experience></experience>.\n\n<edits>"
+        self.run_stream(("<edits>", plan))
+        self.assertIn(f"## What each edit did\ncomponent: {SCRIPT}\n", self.entry.read_text())
+        self.assertIn("- **lesson**: Include both signs", self.entry.read_text())
+
+    def test_the_format_repeated_before_the_answer_is_not_part_of_it(self):
+        template = (
+            "component: <name as it appears in the harness tree>\n"
+            "candidates: <the labels that carried this edit>\n"
+            "verdict: <helped|hurt|no observed effect|confounded>"
+        )
+        self.run_stream(("<edits>", f"<edits>\n{template}\n</edits>\n\n<edits>"))
+        self.assertIn(f"## What each edit did\ncomponent: {SCRIPT}\n", self.entry.read_text())
+
+    def test_the_reasoning_behind_the_selection_is_not_the_format(self):
+        """The prompt quotes it, and it may name the same component in the same way."""
+        select = selection.trivial_selection
+
+        def with_reasoning(*args, **kwargs):
+            sel = select(*args, **kwargs)
+            sel.why = f"component: {SCRIPT}\ncue: When a ledger includes credits and debits\n"
+            return sel
+
+        with patch.object(selection, "trivial_selection", with_reasoning):
+            self.run_stream()
+        self.assertIn(f"## What each edit did\ncomponent: {SCRIPT}\n", self.entry.read_text())
+
+    def test_the_format_repeated_after_declining_is_no_lesson(self):
+        template = (
+            "cue: <the shape of situation this applies to>\n"
+            "lesson: <the transferable operation, naming the component>\n"
+            "evidence: <the edit rows this rests on, and the execution contrast>\n"
+        )
+        self.run_stream(
+            ("<experience>", f"NO_ENTRY\n\n<experience>\n{template}</experience>\n\n<none>")
+        )
+        self.assertFalse(self.entry.exists())
+
+    def test_an_example_after_declining_is_no_lesson(self):
+        """The first block misses a field, the reply declines, and then shows what might have been."""
+        example = "<experience>\ncue: c\nlesson: l\nevidence: e\n</experience>"
+        self.run_stream(
+            ("evidence: ", ""), ("</experience>", f"</experience>\nNO_ENTRY\n\nE.g. {example}")
+        )
+        self.assertFalse(self.entry.exists())
+
+    def test_a_decline_may_come_with_its_reason(self):
+        example = "<experience>\ncue: c\nlesson: l\nevidence: e\n</experience>"
+        declined = "Not <experience>...</experience>.\nNO_ENTRY: nothing isolates it.\n\nE.g. "
+        self.run_stream(("<experience>", f"{declined}{example}\n\n<none>"))
+        self.assertFalse(self.entry.exists())
+
+    def test_a_remark_that_mentions_the_tags_adds_nothing(self):
+        self.run_stream(("</edits>", "</edits>\nThat closes the `<edits>` block (`</edits>`)."))
+        self.assertIn("verdict: helped\n\n## Transferable lesson", self.entry.read_text())
+
+    def test_numbered_rows_are_kept(self):
+        first = "1. component: guardrails.md\n   candidates: dom1\n   verdict: hurt"
+        self.run_stream(("<edits>", f"<edits>\n{first}\n</edits>\n\n<edits>"))
+        self.assertIn("1. component: guardrails.md", self.entry.read_text())
+        self.assertIn(f"component: {SCRIPT}\n", self.entry.read_text())
+
+    def test_a_reply_that_never_stops_is_read_quickly(self):
+        start = time.perf_counter()
+        rows = f"component: {SCRIPT}\n{'-' * 50_000}\n{'- ' * 25_000}\nverdict: helped"
+        self.assertEqual(selection._edit_rows(f"<edits>\n{rows}\n</edits>"), rows)
+        unfinished = "<experience>\ncue: c\n</experience>\nOnce more.\n" * 8_000
+        self.assertEqual(selection._first_lesson(unfinished, ""), {})
+        self.assertLess(time.perf_counter() - start, 5)
 
     def test_a_missing_field_still_means_no_entry(self):
         self.run_stream(("evidence: ", ""))

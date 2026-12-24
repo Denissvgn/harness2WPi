@@ -79,6 +79,21 @@ def env_int(name: str, default: int) -> int:
         raise ConfigError(f"{name} must be an integer, got {v!r}") from e
 
 
+def library_evidence() -> str:
+    """How far to check what library lessons cite: off, record, flag or guide.
+
+    See docs/EXPERIMENTS.md#library-evidence. A function, so that a command which needs the
+    setting reports a wrong value and the others are not affected by it.
+    """
+    levels = ("off", "record", "flag", "guide")
+    v = env("HARNESS2_LIBRARY_EVIDENCE", "off").strip().lower()
+    if v not in levels:
+        raise ConfigError(
+            f"HARNESS2_LIBRARY_EVIDENCE must be one of {', '.join(levels)}; got {v!r}"
+        )
+    return v
+
+
 def require(name: str, *, needed_by: str) -> str:
     """The value of `name`, or ConfigError with the remediation line when it is unset/empty."""
     v = env(name)

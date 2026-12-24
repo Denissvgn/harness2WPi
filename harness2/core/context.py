@@ -456,6 +456,11 @@ _MARKER_SCAN_SUFFIXES = frozenset(
 )
 
 
+def is_text(path: Path) -> bool:
+    """Whether a file has a format that models read as text, and that the scan below covers."""
+    return path.suffix.lower() in _MARKER_SCAN_SUFFIXES
+
+
 def assert_no_grader_verdicts(
     root: Path | str, markers: Sequence[str] = GRADER_VERDICT_MARKERS
 ) -> None:

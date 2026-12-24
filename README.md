@@ -3,6 +3,12 @@
   Recursive Agent Harnessing for an Open World
 </h3>
 
+> [!NOTE]
+> **This repository is a fork** of
+> [google-research/harness2](https://github.com/google-research/harness2), the
+> original Harness² project by Google. It contains changes that are not in the
+> original and is not maintained by Google.
+
 <p align="center">
   <a href="https://arxiv.org/pdf/2610.14224"><img src="https://img.shields.io/badge/Paper-arXiv-EA4335?logo=arxiv&logoColor=white" alt="Paper"></a>
   <a href="https://harness2.github.io"><img src="https://img.shields.io/badge/Website-harness2.github.io-4285F4?logo=googlechrome&logoColor=white" alt="Website"></a>
@@ -159,7 +165,9 @@ through successive Propose–Probe–Compose steps.
 | `--substrate cx` | Use Codex instead of the default OpenCode executor |
 
 After each task, harnessing-level recursion retains the adopted harness and
-evidence-supported lessons to guide future refinement. See the
+evidence-supported lessons to guide future refinement. An optional
+[evidence check](docs/EXPERIMENTS.md#library-evidence) compares what those
+lessons cite with the files of the runs. See the
 [experiment guide](docs/EXPERIMENTS.md) for task selection, concurrency,
 reproducibility, and baseline comparisons.
 

@@ -10,6 +10,7 @@ control. Pins are defined in `harness2/config.py`; setup commands are in the
 | [harveyai/harvey-labs](https://github.com/harveyai/harvey-labs) | MIT | Derived LAB runners and Vertex judge patch |
 | [Tencent/workbuddy-bench](https://github.com/Tencent/workbuddy-bench) | Custom Tencent license | Derived Harbor agents, harness configs, and runtime patch |
 | [anomalyco/opencode](https://github.com/anomalyco/opencode) | MIT | Runtime dependency and compatibility patch |
+| [Denissvgn/evidence-wiki](https://github.com/Denissvgn/evidence-wiki) | MIT | One function copied into `harness2/core/_ew_quotes.py`, with its license |
 
 The WorkBuddy license includes a territorial limitation concerning use within
 the European Union. The derived runners, the patches, and the upstream license

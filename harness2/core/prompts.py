@@ -1102,7 +1102,15 @@ def select(bp: BenchPrompts, n: int, pool_kind: str = "mixed", assets_note: str 
     )
 
 
-def experience(bp: BenchPrompts) -> str:
+_QUOTE_LINES = (
+    "quote: <run label> | <6 to 40 words copied exactly from that run's file under context/>\n"
+    "(add one or two quote lines to each `helped` or `hurt` row: words that are in the run you "
+    "cite and not in the runs you compare it with. Code checks them. No quote is better than one "
+    "written from memory.)\n"
+)
+
+
+def experience(bp: BenchPrompts, *, quotes: bool = False) -> str:
     """Two records: what each harness edit did, then the one lesson that transfers."""
     return _tidy(
         "\n\n".join(
@@ -1153,7 +1161,8 @@ def experience(bp: BenchPrompts) -> str:
                 "change: <what the edit did>\n"
                 "observed: <the execution difference, and where you saw it>\n"
                 "verdict: <helped|hurt|no observed effect|confounded>\n"
-                "(repeat these five lines for each changed component)\n</edits>\n\n"
+                + (_QUOTE_LINES if quotes else "")
+                + "(repeat these five lines for each changed component)\n</edits>\n\n"
                 "<experience>\ncue: <the shape of situation this applies to>\n"
                 "lesson: <the transferable operation, naming the component>\n"
                 "evidence: <the edit rows this rests on, and the execution contrast>\n"
