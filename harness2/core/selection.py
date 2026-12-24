@@ -25,7 +25,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence, TypeVar
 
-from . import context
+from .. import config
+from . import citations, context
 from . import prompts as P
 from .proposer import Proposer, ProposerError
 from .spec import BenchmarkAdapter, BenchPrompts, RunView, resolve_prompts
@@ -416,6 +417,7 @@ def reflect_adoption(
     chosen = candidates.get(sel.chosen_label)
     if not sel.ok or chosen is None:
         return {}
+    level = config.library_evidence()
     root = Path(work_dir) / "reflection" / f"{sel.mode}{sel.k}"
     harnesses = Path(work_dir) / "harnesses"
     evidence = context.build(
@@ -447,9 +449,23 @@ def reflect_adoption(
     )
     context.assert_no_leak_paths(root, adapter.spec.leak_globs)
     context.assert_no_grader_verdicts(root)
+    surface, name = adapter.substrate.surface(), f"{task_id} {sel.mode}{sel.k}"
+    if level == "guide":
+        citations.write_edit_table(root, surface, name=name)
     experience = _distil(
-        task_id, sel, candidates, adapter=adapter, prop=prop, root=root, layout=evidence.layout
+        task_id,
+        sel,
+        candidates,
+        adapter=adapter,
+        prop=prop,
+        root=root,
+        layout=evidence.layout,
+        quotes=level == "guide",
     )
+    if level != "off":
+        experience = citations.review(
+            root, surface, experience, warn=level != "record", quoted=level == "guide", name=name
+        )
     sel.experience = experience
     _persist(sel, Path(work_dir) / "selection" / f"{sel.mode}{sel.k}", str(chosen.run_dir))
     return experience
@@ -522,9 +538,10 @@ def _distil(
     root: Path,
     bp: BenchPrompts | None = None,
     layout: str = "",
+    quotes: bool = False,
 ) -> dict:
     """Extract a supported lesson from the complete task-local improvement record."""
-    prompt = P.experience(bp or resolve_prompts(adapter, task_id))
+    prompt = P.experience(bp or resolve_prompts(adapter, task_id), quotes=quotes)
     mission = "\n\n".join(
         [
             prompt,
@@ -533,6 +550,7 @@ def _distil(
             "context/adoption.json maps any anonymous IDs in that reasoning to rollout labels. "
             "Compare context/harness/ with context/base_harness/ and the candidates in "
             "context/pool/. Read the decisions and execution contrasts before writing.\n\n"
+            + (citations.TABLE_NOTE if (root / citations.TABLE).is_file() else "")
             + layout,
         ]
     )

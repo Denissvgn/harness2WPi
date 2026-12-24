@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
-from . import context
+from . import citations, context
 from . import tree as harness_tree
 from .tree import SurfaceSpec
 
@@ -139,6 +139,8 @@ class Library:
             lines += ["## Why this was chosen", why.strip(), ""]
         if exp.get("edits"):
             lines += ["## What each edit did", str(exp["edits"]).strip(), ""]
+        if exp.get("check"):
+            lines += ["## Evidence check", str(exp["check"]).strip(), ""]
         if exp.get("lesson"):
             lines += ["## Transferable lesson"]
             lines += [
@@ -175,6 +177,8 @@ class Library:
             ]
             if cue:
                 rows.append(f"- cue:     {cue}")
+            if citations.WARNING in _field_values(ed / "EXPERIENCE.md", "warning"):
+                rows.append(f"- warning: {citations.WARNING}")
             rows.append("")
         self.dir.mkdir(parents=True, exist_ok=True)
         self.index.write_text("\n".join(rows), encoding="utf-8")
@@ -204,12 +208,14 @@ def _inventory(surface: SurfaceSpec, tree: harness_tree.Tree) -> str:
 
 
 def _field(path: Path, name: str) -> str:
+    return next(iter(_field_values(path, name)), "")
+
+
+def _field_values(path: Path, name: str) -> list[str]:
     if not path.is_file():
-        return ""
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.startswith(f"- **{name}**:"):
-            return line.split(":", 1)[1].strip()
-    return ""
+        return []
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return [x.split(":", 1)[1].strip() for x in lines if x.startswith(f"- **{name}**:")]
 
 
 def root_for(base: Path | str, *, benchmark: str, k: int, variant: str = "", tag: str = "") -> Path:

@@ -165,7 +165,9 @@ through successive Propose–Probe–Compose steps.
 | `--substrate cx` | Use Codex instead of the default OpenCode executor |
 
 After each task, harnessing-level recursion retains the adopted harness and
-evidence-supported lessons to guide future refinement. See the
+evidence-supported lessons to guide future refinement. An optional
+[evidence check](docs/EXPERIMENTS.md#library-evidence) compares what those
+lessons cite with the files of the runs. See the
 [experiment guide](docs/EXPERIMENTS.md) for task selection, concurrency,
 reproducibility, and baseline comparisons.
 

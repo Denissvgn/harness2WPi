@@ -108,6 +108,60 @@ with its sandbox disabled, so apply restrictions at the network level, such as
 an egress firewall or DNS policy on the executor host, rather than relying on a
 tool setting. Report the restrictions used alongside results.
 
+## Library evidence
+
+After each task, a reflection describes what every harness edit did and may add
+a lesson to the library, which every later task in the domain reads. Set
+`HARNESS2_LIBRARY_EVIDENCE` to check what it cites against the files of the runs.
+The check compares files and makes no model call.
+
+| Level | Effect |
+|---|---|
+| `off` | No check (default) |
+| `record` | Writes `evidence_check.json` into each reflection folder; models read the same as with `off` |
+| `flag` | Also puts a warning on a library entry when the run files contradict its evidence |
+| `guide` | Also gives the reflection a table of which run had which edit, and asks it to quote the runs |
+
+A claim that an edit helped or hurt is contradicted only when no run it lists
+had that edit, or when nobody wrote the component it names. The library entry
+then says which runs did have the edit. The lesson itself gets a warning, also in
+the library's index, only when every claim it may rest on is contradicted.
+Anything less clear is recorded but not shown to a model.
+
+The check confirms that a citation is right, not that the lesson is: a real quote
+with a wrong conclusion passes. The quotes that `guide` asks for stay in the
+reflection folder. The library leaves them out, with any text between a quote and
+the next field.
+
+### Check existing runs
+
+`harness2-evidence` applies the same check to any output folder, including runs
+made with `off`. It changes nothing, so it shows which warnings `flag` would have
+given before you use it:
+
+```bash
+harness2-evidence runs/lab
+harness2-evidence runs/lab --json > evidence.json
+```
+
+| Line | Meaning |
+|---|---|
+| `reflections` | How many left a lesson, only rows about the edits, or nothing |
+| `lessons` | `supported` if a checked quote backs every claim it rests on, `contradicted` if none of them can be right, otherwise an `inference` |
+| `edits` | The verdicts the reflections gave |
+| `evidence` | Whether the run files back each verdict; only `guide` asks for the quotes that can verify one |
+
+In the JSON, `rows` holds what a reflection wrote about each edit, with short
+codes under `why`, and `edits` holds what comparing the harnesses found.
+
+### Choose a level
+
+Read the warnings for your existing runs first, and use `flag` if they are
+right. `guide` changes what the reflection reads, so compare it with `off` on
+the same tasks, models, and seed, with several tasks per domain: a lesson can
+only help later tasks. `off` and `record` can alternate in one output root;
+`flag` and `guide` each need their own `HARNESS2_RUNS_DIR`.
+
 ## Results and resume
 
 The default output roots are `runs/lab/`, `runs/jb/`, and

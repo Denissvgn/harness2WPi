@@ -51,6 +51,7 @@ bridge, still receive the full environment.
 | `HARNESS2_IMPROVER_MODEL` | Improver model in the same format; defaults to the executor |
 | `HARNESS2_JUDGE_MODEL` | Bare judge model ID; the adapter supplies the Vertex prefix |
 | `HARNESS2_RUNS_DIR` | Output root; defaults to `runs/` |
+| `HARNESS2_LIBRARY_EVIDENCE` | How far [library evidence](EXPERIMENTS.md#library-evidence) is checked: `off` (default), `record`, `flag`, or `guide` |
 
 The provided configuration uses Vertex Gemini executors and judges, and supports
 either Vertex Claude or Gemini as the improver. LAB also supports the upstream
