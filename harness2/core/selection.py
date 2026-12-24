@@ -34,7 +34,9 @@ _CHOICE = re.compile(r"```choice\s*\n?\s*([A-Za-z0-9_-]+)\s*\n?\s*```", re.S)
 _WHY = re.compile(r"<why>(.*?)</why>", re.S)
 _EXP = re.compile(r"<experience>(.*?)</experience>", re.S)
 _EDITS = re.compile(r"<edits>(.*?)</edits>", re.S)
-_COMPONENT = re.compile(r"^[^\w\n]*component[^\w\n]*:\s*(.+)$", re.M | re.I)
+_COMPONENT = re.compile(r"^[^\w\n]*(?:\d+[.)][^\w\n]*)?component[^\w\n]*:\s*(.+)$", re.M | re.I)
+_DECLINED = re.compile(r"^[^\w\n]*NO_ENTRY\b", re.M)
+_ANSWER_END = re.compile(rf"(?<!<experience>)</experience>|{_DECLINED.pattern}", re.M)
 
 _T = TypeVar("_T")
 
@@ -453,20 +455,61 @@ def reflect_adoption(
     return experience
 
 
-def _edit_rows(text: str) -> str:
+def _edit_rows(text: str, prompt: str = "") -> str:
     """The rows of every <edits> block in a reply.
 
-    The text holds all messages of a session, so an answer given twice appears twice. A later
-    block therefore counts only if it describes a component that no earlier block did.
+    The text holds all messages of a session, so an answer given twice appears twice. A block
+    after the first complete answer therefore counts only if it describes a component that no
+    earlier block did, and so does one that is not a single row. A block that repeats the format
+    from the `prompt` does not count.
     """
+    end = _ANSWER_END.search(text)
     kept: list[str] = []
     seen: set[str] = set()
-    for block in map(str.strip, _EDITS.findall(text)):
-        components = {name.strip() for name in _COMPONENT.findall(block)}
-        if block and (not kept or components - seen):
+    for m in _EDITS.finditer(text):
+        block = m.group(1).strip()
+        rows = [name.strip() for name in _COMPONENT.findall(block)]
+        components = set(rows)
+        late = bool(end) and m.start() > end.start()
+        again = bool(kept) and (late or len(rows) != 1) and not components - seen
+        format_only = bool(components) and all(f"component: {x}" in prompt for x in components)
+        if re.search(r"\w", block) and block not in kept and not again and not format_only:
             kept.append(block)
             seen |= components
     return "\n\n".join(kept)
+
+
+def _first_lesson(text: str, prompt: str) -> dict:
+    """The first complete lesson of a reply, or {} if it has none or declines before giving one."""
+    since = 0
+    for n, m in enumerate(_EXP.finditer(text)):
+        if n and _DECLINED.search(text, since, m.start()):
+            break
+        since = m.start() if n else 0
+        if lesson := _lesson(m.group(1), prompt):
+            return lesson
+    return {}
+
+
+def _lesson(text: str, prompt: str) -> dict:
+    """The fields of one <experience> block, or {} if a required one is missing or the block only
+    repeats the format from the `prompt`.
+    """
+    out: dict = {}
+    field = ""
+    for line in text.strip().splitlines():
+        key, colon, val = line.partition(":")
+        key = key.strip().lower()
+        if colon and key in ("cue", "lesson", "evidence", "confidence"):
+            field = key
+            out[field] = val.strip()
+        elif field == "cue":  # INDEX.md shows the cue on one line
+            out[field] = f"{out[field]} {line.strip()}".strip()
+        elif field:
+            out[field] = f"{out[field]}\n{line.rstrip()}".strip()
+    given = [out.get(key) for key in ("cue", "lesson", "evidence")]
+    repeated = f"cue: {out.get('cue')}\n" in prompt
+    return out if all(given) and not repeated else {}
 
 
 def _distil(
@@ -481,9 +524,10 @@ def _distil(
     layout: str = "",
 ) -> dict:
     """Extract a supported lesson from the complete task-local improvement record."""
+    prompt = P.experience(bp or resolve_prompts(adapter, task_id))
     mission = "\n\n".join(
         [
-            P.experience(bp or resolve_prompts(adapter, task_id)),
+            prompt,
             "# WHAT HAPPENED\n\n"
             f"Harness {sel.chosen_label} was adopted. The selection reasoning was:\n\n{sel.why}\n\n"
             "context/adoption.json maps any anonymous IDs in that reasoning to rollout labels. "
@@ -502,25 +546,11 @@ def _distil(
         sel.usd += exc.cost_usd
         return {}
     sel.usd += reply.cost_usd
-    edits = _edit_rows(reply.text)
+    edits = _edit_rows(reply.text, prompt)
     if edits:
         (root / "edits.md").write_text(edits + "\n", encoding="utf-8")
-    m = _EXP.search(reply.text)
-    if not m:
-        return {}
-    out: dict = {}
-    field = ""
-    for line in m.group(1).strip().splitlines():
-        key, colon, val = line.partition(":")
-        key = key.strip().lower()
-        if colon and key in ("cue", "lesson", "evidence", "confidence"):
-            field = key
-            out[field] = val.strip()
-        elif field == "cue":  # INDEX.md shows the cue on one line
-            out[field] = f"{out[field]} {line.strip()}".strip()
-        elif field:
-            out[field] = f"{out[field]}\n{line.rstrip()}".strip()
-    if not all(out.get(key) for key in ("cue", "lesson", "evidence")):
+    out = _first_lesson(reply.text, prompt)
+    if not out:
         return {}
     if edits:
         out["edits"] = edits
