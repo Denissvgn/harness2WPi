@@ -125,7 +125,7 @@ def assert_jinja_safe(composed: str) -> None:
 
 
 def _frontmatter_desc(body: str) -> str:
-    m = re.search(r"^description:\s*(.+)$", body[:600], re.M)
+    m = re.search(r"^description:\s*(.+)$", HT.unquote_frontmatter(body)[:600], re.M)
     return m.group(1).strip() if m else "(no description)"
 
 

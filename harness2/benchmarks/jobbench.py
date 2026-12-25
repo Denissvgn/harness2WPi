@@ -447,7 +447,7 @@ def compose_agent_body(staged: Path, ctx: dict) -> str:
 
 
 def _ensure_mode_subagent(text: str) -> str:
-    if re.search(r"(?m)^mode:\s*subagent", text):
+    if re.search(r"""(?m)^mode:\s*["']?subagent""", text):
         return text
     if text.lstrip().startswith("---"):
         return re.sub(r"^---\n", "---\nmode: subagent\n", text, count=1)

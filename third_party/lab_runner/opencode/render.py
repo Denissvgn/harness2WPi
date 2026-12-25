@@ -130,7 +130,7 @@ def render(
 
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _DOCSTRING = re.compile(r'^\s*(?:"""|\'\'\')[ \t]*(.+)')
-_MODE_SUBAGENT = re.compile(r"(?m)^mode:\s*subagent")
+_MODE_SUBAGENT = re.compile(r"""(?m)^mode:\s*["']?subagent""")
 _TS_TOOL_KEY = re.compile(r"""(?:^|[\s,{])["']?tool["']?\s*:\s*\{""")
 _TS_KEY = re.compile(r"""["']?([A-Za-z_$][A-Za-z0-9_$]*)["']?\s*:""")
 _IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")

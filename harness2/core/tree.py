@@ -120,6 +120,33 @@ def subagent_names(surface: SurfaceSpec, tree: Tree) -> list[str]:
     return sorted({m.group(1) for rel in tree if (m := rx.fullmatch(rel))})
 
 
+_QUOTED_VALUE = re.compile(
+    r"""^((?:name|description|mode):\s*)"""
+    r"""(?:"((?:[^"\\\n]|\\.)+)"|'((?:[^'\n]|'')+)')(?=\s*$|\s+#)""",
+    re.M,
+)
+_HAS_DESCRIPTION = r"""^description:\s*(?!(?:""|'')(?:\s*$|\s+#))\S"""
+
+
+def unquote_frontmatter(text: str) -> str:
+    """`text` with the YAML quotes taken off its one-line `name`, `description` and `mode`.
+
+    Frontmatter is read through this, so a quoted value counts as the same value without
+    quotes. All other text is returned as it is, and so is a quoted value that cannot be
+    written without them: an empty one, or one with a space just inside the quotes.
+    """
+
+    def plain(m: re.Match) -> str:
+        key, double, single = m.groups()
+        if single is not None:
+            value = single.replace("''", "'")
+        else:
+            value = re.sub(r'\\(["\\])', r"\1", double)
+        return key + value if value == value.strip() else m[0]
+
+    return _QUOTED_VALUE.sub(plain, text)
+
+
 def _stub_paths(surface: SurfaceSpec) -> frozenset[str]:
     return frozenset(rel for rel, _ in surface.stubs)
 
@@ -200,7 +227,7 @@ def autotrigger(surface: SurfaceSpec, tree: Tree, *, always_on_max: int | None =
     for name in skill_names(surface, tree):
         if name in body:
             continue
-        fm = tree.get(f"{surface.skill_dir}/{name}/SKILL.md", "")[:600]
+        fm = unquote_frontmatter(tree.get(f"{surface.skill_dir}/{name}/SKILL.md", ""))[:600]
         m = re.search(r"^description:\s*(.+)$", fm, re.M)
         desc = m.group(1).strip().rstrip(".") if m else f"the {name} workflow applies"
         line = surface.trigger_line.format(name=name, desc=desc)
@@ -268,8 +295,8 @@ def _check_skills(surface: SurfaceSpec, tree: Tree, body: str, errs: list[str]) 
     """Append every skill-frontmatter and untriggered-skill problem; return the skill names."""
     skills = skill_names(surface, tree)
     for name in skills:
-        fm = tree[f"{surface.skill_dir}/{name}/SKILL.md"][:600]
-        if not re.search(r"^description:\s*\S", fm, re.M):
+        fm = unquote_frontmatter(tree[f"{surface.skill_dir}/{name}/SKILL.md"])[:600]
+        if not re.search(_HAS_DESCRIPTION, fm, re.M):
             errs.append(
                 f"{surface.skill_dir}/{name}/SKILL.md needs a `description:` in its "
                 f"frontmatter, or the skill is dropped SILENTLY at load"
@@ -306,10 +333,10 @@ def _check_subagents(
     if subs and not allow_subagents:
         errs.append(f"sub_agents are not available on this deployment: {subs}")
     for name in subs:
-        fm = tree[f"sub_agents/{name}/AGENT.md"][:600]
+        fm = unquote_frontmatter(tree[f"sub_agents/{name}/AGENT.md"])[:600]
         if surface.subagent_requires_mode and not re.search(r"^mode:\s*subagent\s*$", fm, re.M):
             errs.append(f"sub_agents/{name}/AGENT.md needs frontmatter `mode: subagent`")
-        if not re.search(r"^description:\s*\S", fm, re.M):
+        if not re.search(_HAS_DESCRIPTION, fm, re.M):
             errs.append(f"sub_agents/{name}/AGENT.md needs a `description:`")
     return subs
 
