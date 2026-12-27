@@ -64,6 +64,7 @@ https://github.com/user-attachments/assets/76b10548-b14b-4c8f-9aa5-a93662df4d56
 - [Install](#install)
 - [Run a benchmark](#run-a-benchmark)
 - [Experiments](#experiments)
+- [Tasks in your own project](#tasks-in-your-own-project)
 - [Web access](#web-access)
 - [Results and resume](#results-and-resume)
 - [Citation](#citation)
@@ -170,6 +171,18 @@ evidence-supported lessons to guide future refinement. An optional
 lessons cite with the files of the runs. See the
 [experiment guide](docs/EXPERIMENTS.md) for task selection, concurrency,
 reproducibility, and baseline comparisons.
+
+## Tasks in your own project
+
+`harness2-task` is separate from the benchmarks. It gives one task in your own
+project to the coding agent Pi, has a second session review and repair the
+change, and leaves you a patch. Your project is only read.
+
+```bash
+harness2-task --project ~/src/app --task "Add a --json option to the list command"
+```
+
+See the [guide](docs/PI.md) for what it needs and how much the review helps.
 
 ## Web access
 
