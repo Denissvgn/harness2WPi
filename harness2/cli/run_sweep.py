@@ -41,6 +41,7 @@ from pathlib import Path
 from .. import config
 from ..core import schedule
 from ..core.proposer import Proposer
+from ..core.recursion import first_runs
 from . import _common as C
 
 
@@ -106,6 +107,8 @@ def _print_stream(adapter, args, modes) -> int:
     print(f"#   library root:    {C.library_root_for(adapter, args.k, seed=args.seed)}")
     if (level := config.library_evidence()) != "off":
         print(f"#   library evidence: {level}")
+    if config.rule_proofs():
+        print(f"#   rule proofs:     on, {first_runs(args.k)} runs with the base harness per task")
     print(f"#   domains parallel: {args.workers}")
     for i, (domain, task) in enumerate(stream, 1):
         print(f"{i:>4}  {domain:<40} {task}")
@@ -160,6 +163,8 @@ def _main(args: argparse.Namespace) -> int:
     )
     if (level := config.library_evidence()) != "off":
         print(f"library evidence: {level}", flush=True)
+    if config.rule_proofs():
+        print("rule proofs: on", flush=True)
     rep = schedule.run_sweep(
         args.k,
         adapter=adapter,
@@ -230,6 +235,8 @@ def _check_identity(adapter, args, namespace_dir: Path) -> None:
     # `off` and `record` show the models the same, so they share an identity with older runs.
     if (level := config.library_evidence()) in ("flag", "guide"):
         identity["library_evidence"] = level
+    if config.rule_proofs():
+        identity["rule_proofs"] = "on"
     namespace_dir.mkdir(parents=True, exist_ok=True)
     path = namespace_dir / "config.json"
     if path.is_file():
@@ -239,6 +246,12 @@ def _check_identity(adapter, args, namespace_dir: Path) -> None:
             raise ValueError(
                 f"This run directory was started with HARNESS2_LIBRARY_EVIDENCE={before}, not "
                 f"{level}. Use that level, or choose a new HARNESS2_RUNS_DIR."
+            )
+        before = saved.get("rule_proofs", "off")
+        if before != identity.get("rule_proofs", "off"):
+            raise ValueError(
+                f"This run directory was started with HARNESS2_RULE_PROOFS={before}. Use that "
+                "setting, or choose a new HARNESS2_RUNS_DIR."
             )
         if saved != json.loads(json.dumps(identity)):
             raise ValueError(

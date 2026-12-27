@@ -79,19 +79,25 @@ def env_int(name: str, default: int) -> int:
         raise ConfigError(f"{name} must be an integer, got {v!r}") from e
 
 
+def _level(name: str, levels: tuple[str, ...]) -> str:
+    v = env(name, levels[0]).strip().lower()
+    if v not in levels:
+        raise ConfigError(f"{name} must be one of {', '.join(levels)}; got {v!r}")
+    return v
+
+
 def library_evidence() -> str:
     """How far to check what library lessons cite: off, record, flag or guide.
 
     See docs/EXPERIMENTS.md#library-evidence. A function, so that a command which needs the
     setting reports a wrong value and the others are not affected by it.
     """
-    levels = ("off", "record", "flag", "guide")
-    v = env("HARNESS2_LIBRARY_EVIDENCE", "off").strip().lower()
-    if v not in levels:
-        raise ConfigError(
-            f"HARNESS2_LIBRARY_EVIDENCE must be one of {', '.join(levels)}; got {v!r}"
-        )
-    return v
+    return _level("HARNESS2_LIBRARY_EVIDENCE", ("off", "record", "flag", "guide"))
+
+
+def rule_proofs() -> bool:
+    """Whether every new rule in a harness needs proof. See docs/EXPERIMENTS.md#rule-proofs."""
+    return _level("HARNESS2_RULE_PROOFS", ("off", "on")) == "on"
 
 
 def require(name: str, *, needed_by: str) -> str:

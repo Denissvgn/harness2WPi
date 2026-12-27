@@ -23,9 +23,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
-def expected_rollouts(k: int) -> int:
-    """R = 4k: k shared base + 2k candidates + k finals."""
-    return 4 * int(k)
+def expected_rollouts(k: int, bases: int | None = None) -> int:
+    """R = 4k: k shared base + 2k candidates + k finals. Only rule proofs need more `bases`."""
+    return (int(k) if bases is None else bases) + 3 * int(k)
 
 
 def expected_sessions(k: int) -> int:
@@ -54,6 +54,7 @@ class Ledger:
     task_id: str
     k: int
     entries: list[Entry] = field(default_factory=list)
+    bases: int | None = None
 
     def rollout(self, label: str, usd: float = 0.0, *, cached: bool = False) -> None:
         self.entries.append(Entry("rollout", label, usd, cached))
@@ -90,7 +91,7 @@ class Ledger:
         """Raise unless the recorded entries show exactly R=4k and P=3k with no duplicate
         label. Duplicates are checked before the counts, because a duplicate can satisfy them.
         """
-        want_r, want_p = expected_rollouts(self.k), expected_sessions(self.k)
+        want_r, want_p = expected_rollouts(self.k, self.bases), expected_sessions(self.k)
         rl, sl = self.labels("rollout"), self.labels("session")
         dupes = sorted(
             {label for label in rl if rl.count(label) > 1}
@@ -118,7 +119,7 @@ class Ledger:
             "task_id": self.task_id,
             "k": self.k,
             "R": self.R,
-            "expected_R": expected_rollouts(self.k),
+            "expected_R": expected_rollouts(self.k, self.bases),
             "P": self.P,
             "session_attempts": sum(
                 entry.attempts for entry in self.entries if entry.kind == "session"

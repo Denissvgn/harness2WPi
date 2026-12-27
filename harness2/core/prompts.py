@@ -708,7 +708,7 @@ def _tts_propose(bp: BenchPrompts, dim: str, st: _SurfaceText, *, k: int, index:
     return _tidy("\n\n".join(parts))
 
 
-def _tts_aggregate(bp: BenchPrompts, st: _SurfaceText, *, k: int, index: int) -> str:
+def _tts_aggregate(bp: BenchPrompts, st: _SurfaceText, *, k: int, index: int, b: int) -> str:
     """aggregate(), in the tts pack's words."""
     n = 2 * k
     parts = [
@@ -719,7 +719,7 @@ def _tts_aggregate(bp: BenchPrompts, st: _SurfaceText, *, k: int, index: int) ->
         _work(bp),
         _lens(bp),
         f"# WHAT YOU HAVE\n\n"
-        f"{k} rollout{'s' if k > 1 else ''} of this task under the unmodified (base) harness, "
+        f"{b} rollout{'s' if b > 1 else ''} of this task under the unmodified (base) harness, "
         f"and {n} dimension-scoped candidate harnesses built on that same base -- {k} on the "
         f"INVARIANT dimension (tool and procedure machinery) and {k} on the DOMAIN dimension "
         f"(what a professional in this field knows). Each candidate was rolled out ONCE and you "
@@ -890,11 +890,19 @@ def propose(
     return _tidy("\n\n".join(parts))
 
 
-def aggregate(bp: BenchPrompts, surface: SurfaceSpec | str, *, k: int = 1, index: int = 1) -> str:
-    """agg-k: compose ONE final from all base evidence and all 2k candidates."""
+def aggregate(
+    bp: BenchPrompts,
+    surface: SurfaceSpec | str,
+    *,
+    k: int = 1,
+    index: int = 1,
+    bases: int | None = None,
+) -> str:
+    """agg-k: compose ONE final from all base evidence (`bases` runs, else k) and 2k candidates."""
     st = _st(surface)
+    b = k if bases is None else bases
     if bp.prompt_pack == "tts":
-        return _tts_aggregate(bp, st, k=k, index=index)
+        return _tts_aggregate(bp, st, k=k, index=index, b=b)
     n = 2 * k
     return _tidy(
         "\n\n".join(
@@ -906,7 +914,7 @@ def aggregate(bp: BenchPrompts, surface: SurfaceSpec | str, *, k: int = 1, index
                 _work(bp),
                 _lens(bp),
                 f"# WHAT YOU HAVE\n\n"
-                f"{k} rollout{'s' if k > 1 else ''} under the unmodified harness, and {n} candidate "
+                f"{b} rollout{'s' if b > 1 else ''} under the unmodified harness, and {n} candidate "
                 f"harnesses -- {k} on the INV dimension (how the agent works) and {k} on the DOM "
                 f"dimension (what a practitioner knows). Each candidate was rolled out ONCE and you "
                 f"have that rollout.\n\n"
@@ -914,10 +922,10 @@ def aggregate(bp: BenchPrompts, surface: SurfaceSpec | str, *, k: int = 1, index
                 f"model biases. Agreement is support, not independent proof; contradiction is a reason "
                 f"to inspect the trajectories, not to vote.",
                 f"# HOW TO WEIGH THE EVIDENCE\n\n"
-                f"The {k} base rollout{'s are' if k > 1 else ' is'} draws from ONE distribution -- "
-                f"read them as a set, not as {k} separate stories.\n\n"
+                f"The {b} base rollout{'s are' if b > 1 else ' is'} draws from ONE distribution -- "
+                f"read them as a set, not as {b} separate stories.\n\n"
                 f"- A failure that repeats across the base set is a real property of the base harness "
-                f"and the strongest thing you can act on. A defect in 1/{k} is noise, and an edit "
+                f"and the strongest thing you can act on. A defect in 1/{b} is noise, and an edit "
                 f"aimed at it is overfitting to one sample.\n"
                 f"- Each candidate has ONE rollout, so a single good or bad outcome is weak evidence "
                 f"either way. An edit earns its place when a SPECIFIC MOMENT in a trajectory shows "
@@ -954,7 +962,7 @@ def aggregate(bp: BenchPrompts, surface: SurfaceSpec | str, *, k: int = 1, index
                 "In your single `<notes>` block, one line per decision, in this exact shape:\n\n"
                 "    kept|revised|dropped -> <which edit> -> <the trajectory moment or base-set "
                 "pattern that decided it, with counts where sets are involved, e.g. 'failed in "
-                f"{max(k - 1, 2)}/{k} base rollouts'>\n\n"
+                f"{max(b - 1, 2)}/{b} base rollouts'>\n\n"
                 "A decision without evidence attached is a decision the next reader cannot audit.",
             ]
         )
