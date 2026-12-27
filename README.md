@@ -168,7 +168,9 @@ through successive Propose–Probe–Compose steps.
 After each task, harnessing-level recursion retains the adopted harness and
 evidence-supported lessons to guide future refinement. An optional
 [evidence check](docs/EXPERIMENTS.md#library-evidence) compares what those
-lessons cite with the files of the runs. See the
+lessons cite with the files of the runs, and optional
+[rule proofs](docs/EXPERIMENTS.md#rule-proofs) make every new harness rule quote
+its source. See the
 [experiment guide](docs/EXPERIMENTS.md) for task selection, concurrency,
 reproducibility, and baseline comparisons.
 

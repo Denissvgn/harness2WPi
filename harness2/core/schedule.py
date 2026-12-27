@@ -670,7 +670,7 @@ def run_task(
     surface = adapter.substrate.surface()
     base_tree = harness_tree.read_tree(surface, adapter.base_harness())
 
-    labels = [f"base{i}" for i in range(1, k + 1)]
+    labels = [f"base{i}" for i in range(1, recursion.first_runs(k) + 1)]
     run_ids = [base_ns.run_id(task_id, label) for label in labels]
 
     dead_dir = work / "missing"

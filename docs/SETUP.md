@@ -52,6 +52,7 @@ bridge, still receive the full environment.
 | `HARNESS2_JUDGE_MODEL` | Bare judge model ID; the adapter supplies the Vertex prefix |
 | `HARNESS2_RUNS_DIR` | Output root; defaults to `runs/` |
 | `HARNESS2_LIBRARY_EVIDENCE` | How far [library evidence](EXPERIMENTS.md#library-evidence) is checked: `off` (default), `record`, `flag`, or `guide` |
+| `HARNESS2_RULE_PROOFS` | Whether every new harness rule needs a [proof](EXPERIMENTS.md#rule-proofs): `off` (default) or `on` |
 | `HARNESS2_PI_LAB`, `HARNESS2_PI_SESSION`, `HARNESS2_PI_IMAGE` | Only for [tasks in your own project](PI.md#what-you-need) |
 
 The provided configuration uses Vertex Gemini executors and judges, and supports

@@ -5,7 +5,8 @@ guide covers recursion budgets, task selection, reproducibility, and evaluation.
 
 ## Recursion modes
 
-Both modes start with `k` reference executions of the same base harness.
+Both modes start with `k` reference executions of the same base harness, or with
+two when `k` is 1 and [rule proofs](#rule-proofs) are on.
 
 - **Parallel recursion** proposes and probes `k` general (invariant) candidates
   and `k` domain-specific candidates. Each of `k` independent compositions uses
@@ -161,6 +162,51 @@ right. `guide` changes what the reflection reads, so compare it with `off` on
 the same tasks, models, and seed, with several tasks per domain: a lesson can
 only help later tasks. `off` and `record` can alternate in one output root;
 `flag` and `guide` each need their own `HARNESS2_RUNS_DIR`.
+
+## Rule proofs
+
+Runs follow the rules in a harness without checking them. If the reference
+executions all assume the same wrong thing, it can end up as a rule. With
+`HARNESS2_RULE_PROOFS=on`, every rule that an improver adds or changes needs a
+proof, which is a comment behind the rule:
+
+```markdown
+- `make check` also builds the docs. <!-- proof: Makefile | check: lint test docs -->
+```
+
+1. The improver quotes a file of the project, which is the task's source
+   material. For a rule about how to work, it quotes what tools returned in two
+   reference executions instead.
+2. Code looks the quotes up. What a run thought or reported does not count, and a
+   rule that names a part of the project needs a quote from the project.
+3. A second reader judges whether the project supports the rule. It is a session
+   of the improver model that sees the quoted places, but neither the runs nor
+   the improver's reasons. A rule that leaves a part of the project out passes
+   only with the words in which the project forbids changes there.
+4. A rule that fails is sent back once. After that it is removed, or gets its old
+   text back if it was a changed rule of the base harness.
+
+The stored harness keeps the proofs, so you can look up where a rule comes from.
+Runs get it without them. `summary.json` lists each refused rule with the reason,
+and `_audit/` holds the second reader's questions and answers.
+
+Not checked are scripts, hooks, plugins, the frontmatter of a skill, and lines
+that only say when to use a skill, sub-agent or script. Quotes must come from
+text files. The lesson for the library is not checked either. The session that
+writes it gets the list of refused rules and is told not to advise them.
+
+### When to use it
+
+Rule proofs are made for tasks whose source material is a software project. The
+three benchmarks supply other material, and neither that nor tool output proves
+professional knowledge. Expect many domain-specific rules to be removed there;
+this has not been tried.
+
+Rule proofs have been tried on one task, twice. Both times they kept a wrong rule
+out of the harness that had been adopted without them. The code written with
+these harnesses was not better, and the improvement stages took several times as
+long. Compare `on` with `off` on your own tasks before you rely on it. Each
+setting needs its own `HARNESS2_RUNS_DIR`.
 
 ## Results and resume
 

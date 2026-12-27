@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Callable, Sequence, TypeVar
 
 from .. import config
-from . import citations, context
+from . import citations, context, proof
 from . import prompts as P
 from .proposer import Proposer, ProposerError
 from .spec import BenchmarkAdapter, BenchPrompts, RunView, resolve_prompts
@@ -545,6 +545,7 @@ def _distil(
     mission = "\n\n".join(
         [
             prompt,
+            *([proof.LESSON] if config.rule_proofs() else []),
             "# WHAT HAPPENED\n\n"
             f"Harness {sel.chosen_label} was adopted. The selection reasoning was:\n\n{sel.why}\n\n"
             "context/adoption.json maps any anonymous IDs in that reasoning to rollout labels. "

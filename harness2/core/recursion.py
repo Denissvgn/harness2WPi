@@ -16,6 +16,7 @@
 
 Each mode schedules 4k rollouts and 3k improvement stages, including shared base
 executions. Invalid proposals receive one retry before inheriting the current harness.
+With rule proofs, a rule without proof gets the same retry and is then removed.
 """
 
 from __future__ import annotations
@@ -27,15 +28,20 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from .. import config
-from . import context, prompts
+from . import context, prompts, proof
 from . import tree as harness_tree
 from .ledger import Ledger
-from .proposer import Proposer, ProposerError
+from .proposer import Proposer, ProposerError, Reply
 from .spec import BenchmarkAdapter, RunView, resolve_prompts
 
 STAGE_ATTEMPTS = 2
 TRANSPORT_ATTEMPTS = config.TRANSPORT_ATTEMPTS
 PHASE_WIDTH = config.PHASE_WIDTH
+
+
+def first_runs(k: int) -> int:
+    """How many runs with the base harness a task starts with; one alone cannot prove a rule."""
+    return max(k, proof.RUNS_NEEDED) if config.rule_proofs() else k
 
 
 @dataclass
@@ -54,6 +60,7 @@ class Stage:
     cached: bool = False
     notes: str = ""
     execution_failed: bool = False
+    verdicts: dict[tuple, str] = field(default_factory=dict)  # of the second reader
 
 
 @dataclass
@@ -119,19 +126,23 @@ def _accept_tree(
     label: str,
 ) -> tuple[bool, str]:
     """Repair then validate a proposed tree: (kept_base, "") if accepted, else the error."""
-    triggered = harness_tree.autotrigger(surface, new)
+    prove = config.rule_proofs()
+    # Runs do not see the proofs, so these do not count towards the limit.
+    cap = surface.always_on_max + proof.always_on_chars(surface, new) if prove else None
+    triggered = harness_tree.autotrigger(surface, new, always_on_max=cap)
     if triggered:
         print(f"  [{label}] auto-triggered skill(s): {', '.join(triggered)}", flush=True)
     changed = harness_tree.diff_summary(surface, fallback, new)
     kept = not (changed["added"] or changed["removed"] or changed["modified"])
+    installed = proof.plain(surface, new) if prove else new
     try:
         harness_tree.validate(
             surface,
-            new,
+            installed,
             allow_subagents=adapter.spec.allow_subagents,
             reserved_scripts=harness_tree.RESERVED_SCRIPTS | adapter.spec.reserved_scripts,
         )
-        adapter.validate_tree(new)
+        adapter.validate_tree(installed)
         context.assert_tree_has_no_grader_verdicts(new)
     except ValueError as exc:
         return kept, str(exc)
@@ -153,9 +164,16 @@ def _run_stage(
     library_dir: Path | None,
     pool: Sequence[tuple[str, Path, RunView | None]] = (),
     decisions: dict[str, str] | None = None,
+    earlier: Sequence[Stage] = (),
 ) -> Stage:
-    """Build evidence, propose an edit, and retry an invalid proposal once."""
+    """Build evidence, propose an edit, and retry an invalid proposal once.
+
+    With rule proofs, a rule without proof is sent back like an invalid proposal, but the last
+    attempt only loses it. What the second reader said in `earlier` stages is not asked again.
+    """
     surface = adapter.substrate.surface()
+    prove = config.rule_proofs()
+    verdicts = {key: why for stage in earlier for key, why in stage.verdicts.items()}
 
     try:
         tree = context.build(
@@ -168,7 +186,7 @@ def _run_stage(
             pool=pool,
             decisions=decisions,
         )
-        mission = context.mission(tree, job=job)
+        mission = context.mission(tree, job=f"{job}\n\n{proof.MISSION}" if prove else job)
     except Exception as exc:
         return Stage(
             label=label,
@@ -184,6 +202,7 @@ def _run_stage(
     spent_calls = 0
     all_cached = True
     execution_failed = False
+    refused: list[proof.Problem] = []
     for attempt in range(1, STAGE_ATTEMPTS + 1):
         try:
             reply = prop.call(
@@ -233,7 +252,25 @@ def _run_stage(
             harness_tree.write_tree(surface, new, tree.root / "harness")
             continue
 
+        if prove:
+            new = proof.with_bare_triggers(surface, new, fallback)
         kept, err = _accept_tree(surface, adapter, new, fallback, label)
+        if prove:
+            problems, asked = _unproven(
+                prop, tree.root, surface, new, fallback, f"{label}.a{attempt}", verdicts
+            )
+            spent_usd += asked.cost_usd
+            spent_calls += asked.attempts
+            all_cached = all_cached and asked.cached
+            if not asked.ok:
+                err, execution_failed = asked.error, True
+                break
+            refused += problems
+            if problems and attempt < STAGE_ATTEMPTS:
+                err = "\n\n".join(x for x in (err, proof.message(problems)) if x)
+            elif problems:
+                new = proof.without(surface, new, problems, fallback)
+                kept, err = _accept_tree(surface, adapter, new, fallback, label)
         if err:
             harness_tree.write_tree(surface, new, tree.root / "harness")
             continue
@@ -246,7 +283,9 @@ def _run_stage(
             usd=spent_usd,
             attempts=spent_calls,
             cached=all_cached,
-            notes=notes.group(1).strip() if notes else reply.text.strip(),
+            notes=(notes.group(1).strip() if notes else reply.text.strip())
+            + proof.refused(surface, new, refused),
+            verdicts=verdicts,
         )
 
     return Stage(
@@ -259,7 +298,59 @@ def _run_stage(
         attempts=spent_calls,
         cached=all_cached,
         execution_failed=execution_failed,
+        verdicts=verdicts,
     )
+
+
+def _unproven(
+    prop: Proposer,
+    evidence: Path,
+    surface,
+    new: harness_tree.Tree,
+    old: harness_tree.Tree,
+    label: str,
+    verdicts: dict[tuple, str],
+) -> tuple[list[proof.Problem], Reply]:
+    """The rules of a proposal without a valid proof, and what it took to ask the second reader.
+
+    A rule that gets no answer is asked about once more. `verdicts` collects the answers.
+    """
+    problems, proven = proof.check(evidence, surface, new, old)
+    spent = Reply(label=label, text="", ok=True, cached=True)
+    left = list({rule.key: rule for rule in proven if rule.key not in verdicts}.values())
+    n_asked = len(left)
+    for n in (1, 2):
+        if not left:
+            break
+        try:
+            reply = prop.call(
+                proof.questions(evidence, left),
+                None,
+                f"{label}.reader{n}",
+                max_attempts=TRANSPORT_ATTEMPTS,
+            )
+        except ProposerError as exc:
+            spent.ok, spent.error, spent.cached = False, str(exc), False
+            spent.attempts += exc.attempts or TRANSPORT_ATTEMPTS
+            spent.cost_usd += exc.cost_usd
+            break
+        spent.cost_usd += reply.cost_usd
+        spent.attempts += 0 if reply.cached else max(1, reply.attempts)
+        spent.cached = spent.cached and reply.cached
+        verdicts.update(proof.answers(reply.text, left, evidence))
+        left = [rule for rule in left if rule.key not in verdicts]
+    unproven = len(problems)
+    problems += [
+        proof.Problem(rule, why)
+        for rule in proven
+        if (why := verdicts.get(rule.key, "the second reader gave no answer"))
+    ]
+    print(
+        f"  [{label}] rules without proof: {unproven}, asked about: {n_asked}, "
+        f"refused: {len(problems) - unproven}",
+        flush=True,
+    )
+    return problems, spent
 
 
 def _record_sessions(ledger: Ledger, stages: Sequence[Stage]) -> None:
@@ -282,9 +373,11 @@ def _roll(
     """Materialise a harness and roll it once. A dead rollout is recorded, never raised."""
     hdir = None
     if tree is not None:
-        hdir = harness_tree.write_tree(
-            adapter.substrate.surface(), tree, work_dir / "harnesses" / label
-        )
+        surface = adapter.substrate.surface()
+        hdir = harness_tree.write_tree(surface, tree, work_dir / "harnesses" / label)
+        if config.rule_proofs():
+            plain = proof.plain(surface, tree)
+            hdir = harness_tree.write_tree(surface, plain, work_dir / "plain" / label)
     run_id = run_id_of(label)
     try:
         rd = adapter.execute(task_id, hdir, run_id)
@@ -367,7 +460,7 @@ def run_parallel(
 ) -> ModeResult:
     """WIDTH: 2k iid candidates from shared evidence, then k INDEPENDENT compositions."""
     surface = adapter.substrate.surface()
-    ledger = Ledger(mode="agg", task_id=task_id, k=k)
+    ledger = Ledger(mode="agg", task_id=task_id, k=k, bases=first_runs(k))
     for r in base:
         ledger.rollout(r.label)
     result = ModeResult(mode="agg", task_id=task_id, k=k, ledger=ledger)
@@ -423,7 +516,9 @@ def run_parallel(
                 lambda lbl: _run_stage(
                     label=lbl,
                     dim="AGG",
-                    job=prompts.aggregate(benchmark_prompts, surface, k=k, index=int(lbl[3:])),
+                    job=prompts.aggregate(
+                        benchmark_prompts, surface, k=k, index=int(lbl[3:]), bases=len(base)
+                    ),
                     fallback=base_tree,
                     adapter=adapter,
                     prop=prop,
@@ -434,6 +529,7 @@ def run_parallel(
                     library_dir=library_dir,
                     pool=pool_ev,
                     decisions={stage.label: stage.notes or stage.error for stage in stages},
+                    earlier=stages,
                 ),
                 agg_specs,
             )
@@ -476,7 +572,7 @@ def run_sequential(
 ) -> ModeResult:
     """DEPTH: k nested passes over the same shared base evidence."""
     surface = adapter.substrate.surface()
-    ledger = Ledger(mode="seq", task_id=task_id, k=k)
+    ledger = Ledger(mode="seq", task_id=task_id, k=k, bases=first_runs(k))
     for r in base:
         ledger.rollout(r.label)
     result = ModeResult(mode="seq", task_id=task_id, k=k, ledger=ledger)
@@ -518,6 +614,7 @@ def run_sequential(
                         decisions={
                             stage.label: stage.notes or stage.error for stage in result.stages
                         },
+                        earlier=tuple(result.stages),
                     ),
                     specs,
                 )
@@ -545,7 +642,7 @@ def run_sequential(
         ck = f"c{t}"
 
         comp_job = (
-            prompts.aggregate(benchmark_prompts, surface, k=1, index=1)
+            prompts.aggregate(benchmark_prompts, surface, k=1, index=1, bases=len(base))
             if k == 1
             else prompts.compose_round(benchmark_prompts, surface, t=t, k=k)
         )
@@ -563,6 +660,7 @@ def run_sequential(
             library_dir=library_dir,
             pool=round_pool,
             decisions={stage.label: stage.notes or stage.error for stage in result.stages},
+            earlier=tuple(result.stages),
         )
         _record_sessions(ledger, [comp])
         result.stages.append(comp)
