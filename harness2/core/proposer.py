@@ -150,9 +150,7 @@ class Proposer:
                 if context_dir and Path(context_dir).is_dir():
                     shutil.copytree(context_dir, tmp / "context", dirs_exist_ok=True)
                 with _SEM if _SEM is not None else contextlib.nullcontext():
-                    text, cost, err = (
-                        self._claude_cli if self.spec.kind == "claude_cli" else self._opencode
-                    )(tmp, mission, system, wall)
+                    text, cost, err = self.session(tmp, mission, system, wall, label)
                 spent_usd += cost
                 if not text.strip():
                     last = err or "empty reply"
@@ -197,6 +195,19 @@ class Proposer:
             attempts=tries,
             cost_usd=spent_usd,
         )
+
+    def session(
+        self, cwd: Path, mission: str, system: str, wall: int, label: str
+    ) -> tuple[str, float, str]:
+        """One session that works in the folder `cwd`, for at most `wall` seconds.
+
+        Returns its reply, its cost in dollars and, if there is no reply, the reason. A subclass
+        for the channel "custom" overrides this. `label` says what the session is for.
+        """
+        if self.spec.kind == "custom":
+            raise NotImplementedError(f'{type(self).__name__} has no session() for "custom"')
+        run = self._claude_cli if self.spec.kind == "claude_cli" else self._opencode
+        return run(cwd, mission, system, wall)
 
     def _claude_cli(
         self, cwd: Path, mission: str, system: str, wall: int

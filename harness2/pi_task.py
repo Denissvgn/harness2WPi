@@ -370,8 +370,11 @@ def _complaint(log: Path, result: dict) -> str:
 def _steps(run: Path) -> str:
     """What Pi did, one event per line, without the growing drafts of each message."""
     found = sorted(run.glob("agent-1-pi/segments/*/stdout.jsonl"), key=lambda f: f.stat().st_mtime)
-    lines = (x for f in found for x in f.open(encoding="utf-8", errors="replace"))
-    return "".join(x for x in lines if not x.startswith('{"type":"message_update"'))
+    lines = []
+    for path in found:
+        with path.open(encoding="utf-8", errors="replace") as steps:
+            lines += [x for x in steps if not x.startswith('{"type":"message_update"')]
+    return "".join(lines)
 
 
 def outcome(result: dict) -> str:

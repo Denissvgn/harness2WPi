@@ -143,7 +143,7 @@ def _accept_tree(
             reserved_scripts=harness_tree.RESERVED_SCRIPTS | adapter.spec.reserved_scripts,
         )
         adapter.validate_tree(installed)
-        context.assert_tree_has_no_grader_verdicts(new)
+        context.assert_tree_has_no_grader_verdicts(new, context.verdict_markers(adapter.spec))
     except ValueError as exc:
         return kept, str(exc)
     return kept, ""

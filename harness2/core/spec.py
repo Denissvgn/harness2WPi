@@ -30,7 +30,8 @@ from .tree import SurfaceSpec
 
 ModelId = str
 
-CHANNELS = ("claude_cli", "opencode")
+# "custom" is for a subclass of Proposer that runs its sessions in another way.
+CHANNELS = ("claude_cli", "opencode", "custom")
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ class BenchPrompts:
     selection_lead: str = ""
     selection_conformance: str = "full"
     prompt_pack: str = "adapt"
+    grounding: str = ""  # what is worth writing down, instead of the advice in core.prompts
 
     def __post_init__(self) -> None:
         if self.prompt_pack not in ("adapt", "tts"):
@@ -115,6 +117,7 @@ class BenchPrompts:
             "yardstick": self.yardstick,
             "domain_guidance": self.domain_guidance,
             "selection_checks": self.selection_checks,
+            "grounding": self.grounding,
         }
         for field_name, value in visible.items():
             low = value.lower()
@@ -126,7 +129,11 @@ class BenchPrompts:
                     )
 
 
-INSTALL_MODES = ("workspace_agents_md", "home_dir_jinja", "workspace_config", "codex_root")
+# "custom" is for an adapter whose `execute` puts the harness in place by itself.
+INSTALL_MODES = (
+    *("workspace_agents_md", "home_dir_jinja", "workspace_config", "codex_root"),
+    "custom",
+)
 
 
 @dataclass(frozen=True)
@@ -146,6 +153,9 @@ class BenchSpec:
     proposer_deliverables: str = "contents"
     state_deliverable: bool = False
     obs_trunc: int = 50_000
+    # False for work that nobody grades, such as a project of your own. Its files may then hold
+    # words that would otherwise count as a leak of the grader's verdict.
+    graded: bool = True
 
     def __post_init__(self) -> None:
         if self.install_mode not in INSTALL_MODES:

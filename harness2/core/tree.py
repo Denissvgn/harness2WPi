@@ -38,6 +38,20 @@ _NAME = r"[a-z0-9][a-z0-9_\-]*"
 
 
 @dataclass(frozen=True)
+class SurfaceText:
+    """What improvers are told about a surface.
+
+    `inv` and `dom` say what each of the two kinds of candidates looks after. In both,
+    `{deliverable}`, `{domain}` and `{levers}` are filled in from the prompt profile.
+    """
+
+    surface_md: str
+    inv: str
+    dom: str
+    tts_surface: str = ""  # for the "tts" prompt pack, where surface_md does not suit it
+
+
+@dataclass(frozen=True)
 class SurfaceSpec:
     """The editable surface of one agent framework: paths, caps and per-surface rules."""
 
@@ -58,6 +72,7 @@ class SurfaceSpec:
     reject_empty_always_on: bool = False
 
     stubs: tuple[tuple[str, str], ...] = ()
+    text: SurfaceText | None = None  # only for an agent that core.prompts has no text for
 
 
 @lru_cache(maxsize=8)

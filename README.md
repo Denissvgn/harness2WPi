@@ -186,6 +186,9 @@ harness2-task --project ~/src/app --task "Add a --json option to the list comman
 
 See the [guide](docs/PI.md) for what it needs and how much the review helps.
 
+To let the loop itself work on your own projects, or with an agent of your own, see
+[Connect your own agent or project](docs/ADAPTERS.md).
+
 ## Web access
 
 Executor network access is unrestricted, and Codex runs with its sandbox

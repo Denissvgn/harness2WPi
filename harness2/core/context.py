@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from . import tree as harness_tree
-from .spec import BenchmarkAdapter, RunView
+from .spec import BenchmarkAdapter, BenchSpec, RunView
 
 
 @dataclass
@@ -168,7 +168,7 @@ def build(
 
     assert_no_leak_paths(dest, adapter.spec.leak_globs)
 
-    assert_no_grader_verdicts(dest)
+    assert_no_grader_verdicts(dest, verdict_markers(adapter.spec))
 
     if rollouts and not got_r:
         raise RuntimeError(
@@ -430,6 +430,12 @@ GRADER_VERDICT_MARKERS: tuple[str, ...] = (
     '"pass_rate"',
     '"test_pass_rate"',
 )
+
+
+def verdict_markers(spec: BenchSpec) -> tuple[str, ...]:
+    """What may not enter a context; nothing if there is no grader whose words could leak."""
+    return GRADER_VERDICT_MARKERS if getattr(spec, "graded", True) else ()
+
 
 _MARKER_SCAN_SUFFIXES = frozenset(
     {

@@ -32,8 +32,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from . import context, recursion, runmark, selection
 from . import library as library_store
-from . import recursion, runmark, selection
 from . import tree as harness_tree
 from .proposer import Proposer
 from .spec import BenchmarkAdapter, RunView
@@ -752,7 +752,12 @@ def run_domain(
     """Every task in one domain, in `stream_order()` order, threading the library forward."""
     surface = adapter.substrate.surface()
     libs = {
-        mode: library_store.Library(root=Path(library_root) / mode, domain=domain, surface=surface)
+        mode: library_store.Library(
+            root=Path(library_root) / mode,
+            domain=domain,
+            surface=surface,
+            markers=context.verdict_markers(adapter.spec),
+        )
         for mode in modes
     }
     out = {
