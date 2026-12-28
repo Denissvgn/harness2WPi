@@ -22,10 +22,9 @@ block selected by the SurfaceSpec's name. No prompt here names a rubric, a score
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from .spec import BenchPrompts
-from .tree import SurfaceSpec
+from .tree import SurfaceSpec, SurfaceText
 
 VERSION = "harness2-1"
 
@@ -339,6 +338,13 @@ def _work(bp: BenchPrompts) -> str:
     return f"# THE WORK\n\n{bp.work.strip()}"
 
 
+def _grounding(bp: BenchPrompts, usual: str) -> str:
+    """What is worth writing down: the profile's own words, or else the usual advice."""
+    if own := bp.grounding.strip():
+        return own
+    return usual.format(domain_word=bp.domain_word, DOMAIN_WORD_UPPER=bp.domain_word.upper())
+
+
 def _lens(bp: BenchPrompts) -> str:
     body = bp.domain_guidance.strip()
     return f"# DOMAIN AND TASK LENS\n\n{body}" if body else ""
@@ -604,17 +610,7 @@ and you cite it in your notes. If you cannot name the moment, the edit is specul
 context for nothing."""
 
 
-@dataclass(frozen=True)
-class _SurfaceText:
-    """The per-substrate prompt fragments, resolved once at module load."""
-
-    surface_md: str
-    inv: str
-    dom: str
-    tts_surface: str
-
-
-def _build_surface_texts() -> dict[str, _SurfaceText]:
+def _build_surface_texts() -> dict[str, SurfaceText]:
     oc_tts = "\n\n".join(
         [
             _TTS_SURFACE_HEAD_OPENCODE,
@@ -630,7 +626,7 @@ def _build_surface_texts() -> dict[str, _SurfaceText]:
         ]
     )
     return {
-        "opencode": _SurfaceText(
+        "opencode": SurfaceText(
             surface_md=_SURFACE_OPENCODE,
             inv=_INV_TEMPLATE.replace(
                 "__LOOP_LEVER__",
@@ -644,7 +640,7 @@ def _build_surface_texts() -> dict[str, _SurfaceText]:
             ),
             tts_surface=oc_tts,
         ),
-        "codex": _SurfaceText(
+        "codex": SurfaceText(
             surface_md=_SURFACE_CODEX,
             inv=_INV_TEMPLATE.replace(
                 "__LOOP_LEVER__",
@@ -664,7 +660,9 @@ def _build_surface_texts() -> dict[str, _SurfaceText]:
 _SURFACE_TEXTS = _build_surface_texts()
 
 
-def _st(surface: SurfaceSpec | str) -> _SurfaceText:
+def _st(surface: SurfaceSpec | str) -> SurfaceText:
+    if not isinstance(surface, str) and surface.text is not None:
+        return surface.text
     name = surface if isinstance(surface, str) else surface.name
     got = _SURFACE_TEXTS.get(name)
     if got is None:
@@ -672,7 +670,7 @@ def _st(surface: SurfaceSpec | str) -> _SurfaceText:
     return got
 
 
-def _tts_propose(bp: BenchPrompts, dim: str, st: _SurfaceText, *, k: int, index: int) -> str:
+def _tts_propose(bp: BenchPrompts, dim: str, st: SurfaceText, *, k: int, index: int) -> str:
     """propose(), in the tts pack's words."""
     block = (_TTS_INV if dim == "INV" else _TTS_DOM).format(
         deliverable=bp.deliverable_word,
@@ -696,19 +694,17 @@ def _tts_propose(bp: BenchPrompts, dim: str, st: _SurfaceText, *, k: int, index:
         _work(bp),
         _lens(bp),
         block,
-        _TTS_GENERALIZE.format(
-            domain_word=bp.domain_word, DOMAIN_WORD_UPPER=bp.domain_word.upper()
-        ),
+        _grounding(bp, _TTS_GENERALIZE),
         _TTS_HOW,
         where,
     ]
     if bp.yardstick.strip():
         parts.append(f"# WHAT GOOD PROCESS LOOKS LIKE HERE\n\n{bp.yardstick.strip()}")
-    parts += [ANSWER_FREE, EVIDENCE_BOUNDARY, st.tts_surface]
+    parts += [ANSWER_FREE, EVIDENCE_BOUNDARY, st.tts_surface or st.surface_md]
     return _tidy("\n\n".join(parts))
 
 
-def _tts_aggregate(bp: BenchPrompts, st: _SurfaceText, *, k: int, index: int, b: int) -> str:
+def _tts_aggregate(bp: BenchPrompts, st: SurfaceText, *, k: int, index: int, b: int) -> str:
     """aggregate(), in the tts pack's words."""
     n = 2 * k
     parts = [
@@ -761,7 +757,7 @@ def _tts_aggregate(bp: BenchPrompts, st: _SurfaceText, *, k: int, index: int, b:
         ),
         ANSWER_FREE,
         EVIDENCE_BOUNDARY,
-        st.tts_surface,
+        st.tts_surface or st.surface_md,
         "# NOTES FORMAT\n\n"
         "In your single `<notes>` block, one line per decision:\n\n"
         "    kept|revised|dropped -> <which edit> -> <the evidence: what the trajectories "
@@ -881,7 +877,7 @@ def propose(
         _work(bp),
         _lens(bp),
         block,
-        GENERALIZE.format(domain_word=bp.domain_word, DOMAIN_WORD_UPPER=bp.domain_word.upper()),
+        _grounding(bp, GENERALIZE),
         "\n".join(how),
     ]
     if bp.yardstick.strip():

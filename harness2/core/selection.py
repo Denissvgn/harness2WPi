@@ -331,7 +331,7 @@ def run_selection(
         ]
     )
 
-    context.assert_no_grader_verdicts(root)
+    context.assert_no_grader_verdicts(root, context.verdict_markers(adapter.spec))
 
     try:
         reply = prop.call(mission, root, f"select.{mode}{k}")
@@ -448,7 +448,7 @@ def reflect_adoption(
         encoding="utf-8",
     )
     context.assert_no_leak_paths(root, adapter.spec.leak_globs)
-    context.assert_no_grader_verdicts(root)
+    context.assert_no_grader_verdicts(root, context.verdict_markers(adapter.spec))
     surface, name = adapter.substrate.surface(), f"{task_id} {sel.mode}{sel.k}"
     if level == "guide":
         citations.write_edit_table(root, surface, name=name)
@@ -558,7 +558,8 @@ def _distil(
     exp_root = root.with_name(root.name + ".experience")
     shutil.rmtree(exp_root, ignore_errors=True)
     shutil.copytree(root, exp_root, ignore=shutil.ignore_patterns("selection.json"))
-    context.assert_no_grader_verdicts(exp_root)
+    markers = context.verdict_markers(adapter.spec)
+    context.assert_no_grader_verdicts(exp_root, markers)
     try:
         reply = prop.call(mission, exp_root, f"experience.{sel.mode}{sel.k}")
     except ProposerError as exc:
@@ -573,5 +574,5 @@ def _distil(
         return {}
     if edits:
         out["edits"] = edits
-    context.assert_tree_has_no_grader_verdicts({"EXPERIENCE.md": json.dumps(out)})
+    context.assert_tree_has_no_grader_verdicts({"EXPERIENCE.md": json.dumps(out)}, markers)
     return out

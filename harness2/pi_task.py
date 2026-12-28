@@ -233,13 +233,17 @@ def compare(old: Path, new: Path) -> Change:
         a = git(old, "write-tree").decode().strip()
         git(new, "add", "--all", ".")
         b = git(new, "write-tree").decode().strip()
-        ignored = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+        listed = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+        ignored = _names(git(new, *listed))
+        # Of a folder that ignores itself, as the caches of ruff and pytest do, Git names the
+        # folder and then all that is in it.
+        folders = tuple(name for name in ignored if name.endswith("/"))
         plain = ("--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/")
         return Change(
             patch=git(new, "diff", *plain, "--binary", "--full-index", a, b),
             text=git(new, "diff", *plain, a, b).decode("utf-8", "replace"),
             files=_names(git(new, "diff", "--name-only", "--no-renames", "-z", a, b)),
-            ignored=_names(git(new, *ignored)),
+            ignored=[x for x in ignored if not any(x != f and x.startswith(f) for f in folders)],
         )
 
 
@@ -370,8 +374,11 @@ def _complaint(log: Path, result: dict) -> str:
 def _steps(run: Path) -> str:
     """What Pi did, one event per line, without the growing drafts of each message."""
     found = sorted(run.glob("agent-1-pi/segments/*/stdout.jsonl"), key=lambda f: f.stat().st_mtime)
-    lines = (x for f in found for x in f.open(encoding="utf-8", errors="replace"))
-    return "".join(x for x in lines if not x.startswith('{"type":"message_update"'))
+    lines = []
+    for path in found:
+        with path.open(encoding="utf-8", errors="replace") as steps:
+            lines += [x for x in steps if not x.startswith('{"type":"message_update"')]
+    return "".join(lines)
 
 
 def outcome(result: dict) -> str:

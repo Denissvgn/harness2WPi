@@ -61,6 +61,7 @@ class Library:
     root: Path
     domain: str
     surface: SurfaceSpec
+    markers: Sequence[str] = context.GRADER_VERDICT_MARKERS  # what no entry may hold
 
     @property
     def dir(self) -> Path:
@@ -119,8 +120,9 @@ class Library:
         """
         if not has_experience(experience):
             return None
-        context.assert_tree_has_no_grader_verdicts(harness)
-        context.assert_tree_has_no_grader_verdicts({"EXPERIENCE.md": str(experience) + why})
+        entry = {"EXPERIENCE.md": str(experience) + why}
+        context.assert_tree_has_no_grader_verdicts(harness, self.markers)
+        context.assert_tree_has_no_grader_verdicts(entry, self.markers)
         d = self.entry_dir(task_id)
 
         shutil.rmtree(d / "harness", ignore_errors=True)
