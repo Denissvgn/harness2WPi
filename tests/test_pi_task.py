@@ -319,6 +319,20 @@ class PiTaskTests(unittest.TestCase):
         self.assertFalse((self.out / "start/.env.example").exists())
         self.assertFalse((self.out / "start/secrets.txt").exists())
 
+    def test_caches_that_ignore_themselves_are_cleaned_up(self):
+        """As ruff, pytest and mypy leave them, also where the project has no .gitignore."""
+        cache = {
+            "lib/.ruff_cache/.gitignore": "*\n",
+            "lib/.ruff_cache/0.17/123": "x",
+            "lib/.ruff_cache/CACHEDIR.TAG": "x",
+        }
+        code, out, err = self.task(script=[{"writes": {"main.py": "2\n", **cache}}, {}])
+        self.assertEqual((code, err), (0, ""), out)
+        folder = Path(out.partition("Task folder: ")[2].partition("\n")[0])
+        self.assertFalse((folder / "first/project/lib/.ruff_cache").exists())
+        self.assertNotIn("ruff", (folder / "change.patch").read_text())
+        self.assertIn("left out by the lab) lib/.ruff_cache/\n", out)
+
     def test_the_task_folder_may_be_below_an_ignored_folder_of_the_project(self):
         self.git("init", "-q")
         self.write(".gitignore", "/runs/\n/out/\n")

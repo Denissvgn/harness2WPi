@@ -233,13 +233,17 @@ def compare(old: Path, new: Path) -> Change:
         a = git(old, "write-tree").decode().strip()
         git(new, "add", "--all", ".")
         b = git(new, "write-tree").decode().strip()
-        ignored = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+        listed = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+        ignored = _names(git(new, *listed))
+        # Of a folder that ignores itself, as the caches of ruff and pytest do, Git names the
+        # folder and then all that is in it.
+        folders = tuple(name for name in ignored if name.endswith("/"))
         plain = ("--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/")
         return Change(
             patch=git(new, "diff", *plain, "--binary", "--full-index", a, b),
             text=git(new, "diff", *plain, a, b).decode("utf-8", "replace"),
             files=_names(git(new, "diff", "--name-only", "--no-renames", "-z", a, b)),
-            ignored=_names(git(new, *ignored)),
+            ignored=[x for x in ignored if not any(x != f and x.startswith(f) for f in folders)],
         )
 
 
